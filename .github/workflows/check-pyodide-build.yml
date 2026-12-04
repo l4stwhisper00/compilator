@@ -1,0 +1,64 @@
+name: Check self-hosted Pyodide build
+
+on:
+  push:
+    branches:
+      - self-host-pyodide-build-test
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pyodide-build-check
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out site
+        uses: actions/checkout@v4
+
+      - name: Download full Pyodide distribution
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 5 --retry-all-errors \
+            --connect-timeout 30 \
+            --output /tmp/pyodide-full.tar.bz2 \
+            https://github.com/pyodide/pyodide/releases/download/314.0.8/pyodide-314.0.8.tar.bz2
+          ls -lh /tmp/pyodide-full.tar.bz2
+
+      - name: Extract runtime and calculate published size
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/pyodide-extracted site/pyodide
+          tar -xjf /tmp/pyodide-full.tar.bz2 -C /tmp/pyodide-extracted
+          RUNTIME_JS="$(find /tmp/pyodide-extracted -type f -name pyodide.js -print -quit)"
+          if [[ -z "$RUNTIME_JS" ]]; then
+            echo "::error::pyodide.js was not found in the official distribution"
+            find /tmp/pyodide-extracted -maxdepth 3 -type f | head -100
+            exit 1
+          fi
+          RUNTIME_DIR="$(dirname "$RUNTIME_JS")"
+          echo "Runtime directory: $RUNTIME_DIR"
+          rsync -a --delete \
+            --exclude='*.map' \
+            --exclude='*-tests.tar' \
+            "$RUNTIME_DIR/" site/pyodide/
+          for required in pyodide.js pyodide.asm.wasm python_stdlib.zip pyodide-lock.json; do
+            if [[ ! -s "site/pyodide/$required" ]]; then
+              echo "::error::Missing required Pyodide file: $required"
+              exit 1
+            fi
+          done
+          echo "Published runtime directory:"
+          du -sh site/pyodide
+          du -sb site/pyodide
+          echo "Main site files:"
+          du -sh .
+          echo "Files in runtime root:"
+          find site/pyodide -maxdepth 1 -type f -printf '%f %s bytes\n' | sort | head -80
