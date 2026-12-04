@@ -839,17 +839,24 @@ self.onmessage = (e) => {
         const CONFIG = {
             PYODIDE_SOURCES: [
                 {
+                    name: 'pn33.devs.li',
+                    label: 'локальный сервер',
+                    indexURL: new URL('./pyodide/', document.baseURI).href,
+                    packageBaseUrl: new URL('./pyodide/', document.baseURI).href,
+                    packagesAvailable: true,
+                },
+                {
                     name: 'jsDelivr',
-                    label: 'основной источник',
+                    label: 'резервный источник',
                     indexURL: 'https://cdn.jsdelivr.net/pyodide/v314.0.8/full/',
                     packageBaseUrl: 'https://cdn.jsdelivr.net/pyodide/v314.0.8/full/',
                     packagesAvailable: true,
                 },
                 {
                     name: 'unpkg',
-                    label: 'резервный источник',
+                    label: 'дополнительный резерв',
                     indexURL: 'https://unpkg.com/pyodide@314.0.8/',
-                    packageBaseUrl: 'https://cdn.jsdelivr.net/pyodide/v314.0.8/full/',
+                    packageBaseUrl: 'https://unpkg.com/pyodide@314.0.8/',
                     packagesAvailable: false,
                 },
             ],
@@ -1355,8 +1362,10 @@ self.onmessage = (e) => {
 
         function setReadyStatus() {
             const versionLabel = Py.pythonVersion ? `Python ${Py.pythonVersion}` : 'Python готов';
-            const fallbackLabel = Py.sourceIndex > 0 ? ' · резервный источник' : '';
-            setStatus('ready', Py.version ? `${versionLabel} · Pyodide ${Py.version}${fallbackLabel}` : versionLabel + fallbackLabel);
+            const sourceLabel = Py.sourceIndex === 0
+                ? ' · локальный сервер'
+                : ' · резервный источник';
+            setStatus('ready', Py.version ? `${versionLabel} · Pyodide ${Py.version}${sourceLabel}` : versionLabel + sourceLabel);
         }
 
         function updateRunButtons() {
@@ -1912,6 +1921,18 @@ self.onmessage = (e) => {
             Note.save();
         }
 
+        // ================= Локальный кеш Python =================
+
+        async function enableRuntimeOfflineCache() {
+            if (!('serviceWorker' in navigator) || location.protocol !== 'https:') return;
+            try {
+                await navigator.serviceWorker.register('./service-worker.js', { scope: './' });
+                await navigator.serviceWorker.ready;
+            } catch (error) {
+                console.warn('Кеш Python недоступен, продолжаю обычную загрузку:', error);
+            }
+        }
+
         // ================= Инициализация =================
 
         function init() {
@@ -2030,7 +2051,8 @@ self.onmessage = (e) => {
             setTimeout(() => editor.refresh(), 100);
             editor.focus();
 
-            startWorker({ overlay: true });
+            // Кешируем уже загруженные файлы Python для повторных и офлайн-запусков.
+            enableRuntimeOfflineCache().finally(() => startWorker({ overlay: true }));
         }
 
         if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
