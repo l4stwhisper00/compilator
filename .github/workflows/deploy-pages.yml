@@ -37,7 +37,13 @@ jobs:
           PYODIDE_VERSION="314.0.8"
           ARCHIVE="/tmp/pyodide-${PYODIDE_VERSION}.tar.bz2"
           EXTRACT_DIR="/tmp/pyodide-${PYODIDE_VERSION}"
-          mkdir -p "$EXTRACT_DIR" site/pyodide
+          mkdir -p "$EXTRACT_DIR" site
+          rsync -a \
+            --exclude='.git/' \
+            --exclude='.github/' \
+            --exclude='site/' \
+            ./ site/
+          mkdir -p site/pyodide
 
           curl --fail --location --retry 5 --retry-all-errors \
             --connect-timeout 30 \
