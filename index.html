@@ -744,8 +744,12 @@ const hooks = { readLine, waiting: () => waiting };
 
 async function init(msg) {
     maxOutput = msg.maxOutput || Infinity;
-    importScripts(msg.indexURL + 'pyodide.js');
-    pyodide = await loadPyodide({
+    // Pyodide 314+ uses an ES-module runtime. Classic importScripts() is unsupported.
+    const pyodideModule = await import(new URL('pyodide.mjs', msg.indexURL).href);
+    if (typeof pyodideModule.loadPyodide !== 'function') {
+        throw new Error('В загруженном источнике не найден модуль loadPyodide (pyodide.mjs).');
+    }
+    pyodide = await pyodideModule.loadPyodide({
         indexURL: msg.indexURL,
         packageBaseUrl: msg.packageBaseUrl || msg.indexURL,
     });
@@ -1447,7 +1451,7 @@ self.onmessage = (e) => {
 
             let w;
             try {
-                w = new Worker(Py.url);
+                w = new Worker(Py.url, { type: 'module', name: 'python-runtime' });
             } catch (err) {
                 onInitFailed('Не удалось создать Web Worker: ' + err.message);
                 return;
@@ -1459,7 +1463,7 @@ self.onmessage = (e) => {
             w.onerror = (e) => {
                 if (w !== Py.worker) return;
                 e.preventDefault();
-                onWorkerCrash(e.message || 'неизвестная ошибка');
+                onWorkerCrash(e.message || 'ошибка загрузки ES-модуля в Web Worker');
             };
 
             const initTimeoutMs = source.timeoutMs || CONFIG.INIT_SLOW_MS;
