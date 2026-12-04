@@ -1,0 +1,94 @@
+name: Build and deploy Python editor
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Check out site
+        uses: actions/checkout@v6
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Download and bundle full Pyodide runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          PYODIDE_VERSION="314.0.8"
+          ARCHIVE="/tmp/pyodide-${PYODIDE_VERSION}.tar.bz2"
+          EXTRACT_DIR="/tmp/pyodide-${PYODIDE_VERSION}"
+          mkdir -p "$EXTRACT_DIR" site
+          rsync -a \
+            --exclude='.git/' \
+            --exclude='.github/' \
+            --exclude='site/' \
+            ./ site/
+          mkdir -p site/pyodide
+
+          curl --fail --location --retry 5 --retry-all-errors \
+            --connect-timeout 30 \
+            --output "$ARCHIVE" \
+            "https://github.com/pyodide/pyodide/releases/download/${PYODIDE_VERSION}/pyodide-${PYODIDE_VERSION}.tar.bz2"
+
+          echo "Official Pyodide archive:"
+          ls -lh "$ARCHIVE"
+          tar -xjf "$ARCHIVE" -C "$EXTRACT_DIR"
+
+          RUNTIME_JS="$(find "$EXTRACT_DIR" -type f -name pyodide.js -print -quit)"
+          if [[ -z "$RUNTIME_JS" ]]; then
+            echo "::error::pyodide.js was not found in the official distribution"
+            exit 1
+          fi
+
+          RUNTIME_DIR="$(dirname "$RUNTIME_JS")"
+          rsync -a --delete \
+            --exclude='*.map' \
+            --exclude='*-tests.tar' \
+            --exclude='*-tests.zip' \
+            "$RUNTIME_DIR/" site/pyodide/
+
+          for required in pyodide.js pyodide.asm.wasm python_stdlib.zip pyodide-lock.json; do
+            if [[ ! -s "site/pyodide/$required" ]]; then
+              echo "::error::Missing required Pyodide file: $required"
+              exit 1
+            fi
+          done
+
+          touch site/.nojekyll
+
+          SIZE_BYTES="$(du -sb site | awk '{print $1}')"
+          echo "Published site size: ${SIZE_BYTES} bytes"
+          du -sh site/pyodide
+          if (( SIZE_BYTES > 950000000 )); then
+            echo "::error::Site is too large for the supported GitHub Pages limit"
+            exit 1
+          fi
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
