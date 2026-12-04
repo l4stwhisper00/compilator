@@ -67,9 +67,36 @@ jobs:
             --exclude='*-tests.zip' \
             "$RUNTIME_DIR/" site/pyodide/
 
+          # Поставляем CodeMirror и Phosphor локально: интерфейс не зависит от CDN.
+          VENDOR_TMP="/tmp/editor-vendor"
+          mkdir -p "$VENDOR_TMP/codemirror" "$VENDOR_TMP/phosphor" \
+            site/vendor/codemirror site/vendor/phosphor-icons
+
+          CODEMIRROR_TARBALL="$(npm pack codemirror@5.65.13 --silent --pack-destination "$VENDOR_TMP")"
+          PHOSPHOR_TARBALL="$(npm pack @phosphor-icons/web@2.1.1 --silent --pack-destination "$VENDOR_TMP")"
+
+          tar -xzf "$VENDOR_TMP/$CODEMIRROR_TARBALL" --strip-components=1 -C "$VENDOR_TMP/codemirror"
+          tar -xzf "$VENDOR_TMP/$PHOSPHOR_TARBALL" --strip-components=1 -C "$VENDOR_TMP/phosphor"
+
+          cp -a "$VENDOR_TMP/codemirror/lib/." site/vendor/codemirror/
+          cp -a "$VENDOR_TMP/phosphor/src" site/vendor/phosphor-icons/
+
           for required in pyodide.js pyodide.asm.wasm python_stdlib.zip pyodide-lock.json; do
             if [[ ! -s "site/pyodide/$required" ]]; then
               echo "::error::Missing required Pyodide file: $required"
+              exit 1
+            fi
+          done
+
+          for required in \
+            vendor/codemirror/codemirror.js \
+            vendor/codemirror/codemirror.css \
+            vendor/codemirror/mode/python/python.js \
+            vendor/codemirror/addon/hint/show-hint.js \
+            vendor/phosphor-icons/src/regular/style.css \
+            vendor/phosphor-icons/src/fill/style.css; do
+            if [[ ! -s "site/$required" ]]; then
+              echo "::error::Missing local editor asset: $required"
               exit 1
             fi
           done
