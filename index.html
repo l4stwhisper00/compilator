@@ -4,7 +4,13 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="color-scheme" content="dark light">
-    <title>Питон в браузере | Онлайн-компилятор Python</title>
+    <title>Онлайн-компилятор Python — Питон в браузере</title>
+    <meta name="description" content="Бесплатный онлайн-редактор Python 3 прямо в браузере. Пишите, запускайте и проверяйте код без установки программ. Поддерживаются input(), несколько файлов, подсказки и автосохранение.">
+    <meta name="theme-color" content="#0b0b0e">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="Питон в браузере — онлайн-редактор Python">
+    <meta property="og:description" content="Пишите и запускайте Python прямо в браузере: редактор кода, терминал, ввод данных, темы оформления и автосохранение.">
+    <meta property="og:url" content="https://pn33.devs.li/">
 
     <script>
         // Применяем тему до отрисовки, чтобы не было "вспышки"
@@ -325,6 +331,18 @@
 
         /* ---- Редактор ---- */
         .editor-container { flex: 1; position: relative; overflow: hidden; }
+        .editor-container.is-empty::before {
+            content: "Начните писать Python-код или выберите пример сверху";
+            position: absolute;
+            z-index: 6;
+            top: 22px;
+            left: 66px;
+            color: var(--text-secondary);
+            opacity: 0.72;
+            font: 13px/1.6 'Fira Code', monospace;
+            pointer-events: none;
+            user-select: none;
+        }
         .editor-container::after {
             content: '';
             position: absolute; inset: 0;
@@ -485,6 +503,20 @@
             main { flex-direction: column; padding: 10px; gap: 10px; }
             .note-widget { width: auto; left: 16px; bottom: 45px; }
         }
+        @media (max-width: 600px) {
+            body { height: auto; min-height: 100dvh; overflow: auto; }
+            header { padding: 12px 10px; }
+            .controls { width: 100%; gap: 8px; }
+            .controls button, .controls select { min-height: 36px; }
+            .controls .font-size-control { flex: 1 1 150px; }
+            #examples-select, #theme-select { flex: 1 1 140px; min-width: 0; }
+            main { flex: 1 0 auto; padding: 8px; }
+            .panel { min-height: min(42dvh, 360px); }
+            footer { height: auto; min-height: 34px; padding: 8px 12px; gap: 8px; flex-wrap: wrap; }
+            .status-left, .status-right { flex-wrap: wrap; gap: 8px; }
+            .note-widget { left: 12px; right: 12px; bottom: 12px; width: auto; }
+            .editor-container.is-empty::before { left: 56px; top: 20px; font-size: 11px; }
+        }
         @media (prefers-reduced-motion: reduce) {
             *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
             .logo-text { animation: none !important; }
@@ -511,6 +543,14 @@
                 <input type="range" id="font-size-slider" min="10" max="28" value="15" aria-label="Размер шрифта редактора">
                 <output id="font-size-val" for="font-size-slider">15px</output>
             </label>
+            <select id="examples-select" aria-label="Примеры Python" title="Открыть пример в новой вкладке">
+                <option value="">Примеры</option>
+                <option value="hello">Привет, Python</option>
+                <option value="input">Ввод данных</option>
+                <option value="loops">Циклы</option>
+                <option value="functions">Функции</option>
+                <option value="lists">Списки</option>
+            </select>
             <select id="theme-select" aria-label="Тема оформления">
                 <option value="dark">PyCharm Dark</option>
                 <option value="light">IntelliJ Light</option>
@@ -541,7 +581,7 @@
                     <div class="dots" aria-hidden="true"><div class="dot red"></div><div class="dot yellow"></div><div class="dot green"></div></div>
                     <button type="button" class="copy-btn" id="copy-btn" title="Скопировать вывод" aria-label="Скопировать вывод"><i class="ph ph-copy" aria-hidden="true"></i></button>
                 </div>
-                <div id="output" role="log" tabindex="0"><span class="output-info">Ожидание запуска кода...</span></div>
+                <div id="output" role="log" tabindex="0"><span class="output-info">Напишите код в редакторе и нажмите «Запустить» или Ctrl + Enter.</span></div>
             </div>
         </section>
     </main>
@@ -551,7 +591,8 @@
         <div class="status-right">
             <span class="status-item" id="cursor-position">Стр 1, Стлб 1</span>
             <span class="status-item">UTF-8</span>
-            <span class="status-item">Python 3</span>
+            <span class="status-item" id="python-version">Python 3</span>
+            <span class="status-item" title="Код и вкладки сохраняются только в этом браузере"><i class="ph ph-check-circle" aria-hidden="true"></i> Автосохранение</span>
         </div>
     </footer>
 
@@ -727,7 +768,8 @@ async function init(msg) {
 
     pyodide.runPython(RUNNER_SRC);
     runner = pyodide.globals.get('_ide_run');
-    postMessage({ type: 'ready', version: pyodide.version });
+    const pythonVersion = pyodide.runPython('import sys; sys.version.split()[0]');
+    postMessage({ type: 'ready', version: pyodide.version, pythonVersion });
 }
 
 async function run(msg) {
@@ -783,7 +825,7 @@ self.onmessage = (e) => {
 
         // ---- Конфигурация ----
         const CONFIG = {
-            PYODIDE_URL: 'https://cdn.jsdelivr.net/pyodide/v0.26.4/full/',
+            PYODIDE_URL: 'https://cdn.jsdelivr.net/pyodide/v314.0.8/full/',
             TIMEOUT_MS: 10000,          // лимит на выполнение без ввода
             INTERRUPT_GRACE_MS: 1500,   // ожидание KeyboardInterrupt перед жёстким перезапуском
             REPLAY_GUARD_MS: 2000,      // если программа не остановилась после запроса ввода
@@ -806,21 +848,50 @@ self.onmessage = (e) => {
             noteOpen: 'python_ide_note_open',
         };
 
-        const DEFAULT_CODE = [
-            '# Попробуй запустить бесконечный цикл:',
-            '# while True:',
-            '#     pass',
-            '',
-            'x = int(input("Введите целое число: "))',
-            'y = int(input("Введите целое число: "))',
-            'z = int(input("Введите целое число: "))',
-            '',
-            'if x == 0 or y == 0 or z == 0:',
-            '    print(x + y + z)',
-            'else:',
-            '    print(x * y * z)',
-            '',
-        ].join('\n');
+        // Редактор открывается пустым. Старый стартовый пример узнаём по подписи,
+        // чтобы убрать его из сохранённых вкладок, не затрагивая пользовательский код.
+        const LEGACY_STARTER_SIGNATURE = { length: 264, hash: 899853747 };
+        const DEFAULT_CODE = '';
+
+        function isLegacyStarterCode(value) {
+            if (typeof value !== 'string') return false;
+            const source = value.replace(/\r\n?/g, '\n').trimEnd();
+            if (source.length !== LEGACY_STARTER_SIGNATURE.length) return false;
+            let hash = 2166136261;
+            for (let i = 0; i < source.length; i++) {
+                hash ^= source.charCodeAt(i);
+                hash = Math.imul(hash, 16777619);
+            }
+            return (hash >>> 0) === LEGACY_STARTER_SIGNATURE.hash;
+        }
+
+        const EXAMPLES = {
+            hello: {
+                filename: 'hello.py',
+                label: 'Привет, Python',
+                code: 'print("Привет, Python!")\nprint("Добро пожаловать в редактор.")',
+            },
+            input: {
+                filename: 'input.py',
+                label: 'Ввод данных',
+                code: 'name = input("Как тебя зовут? ")\nprint(f"Приятно познакомиться, {name}!")',
+            },
+            loops: {
+                filename: 'loops.py',
+                label: 'Циклы',
+                code: 'for number in range(1, 6):\n    print(f"{number} × 2 = {number * 2}")',
+            },
+            functions: {
+                filename: 'functions.py',
+                label: 'Функции',
+                code: 'def greet(name):\n    return f"Привет, {name}!"\n\nprint(greet("Мир"))',
+            },
+            lists: {
+                filename: 'lists.py',
+                label: 'Списки',
+                code: 'numbers = [12, 5, 8, 3, 10]\n\nprint("Список:", numbers)\nprint("Сумма:", sum(numbers))\nprint("Максимум:", max(numbers))',
+            },
+        };
 
         // Ввод без повторного запуска возможен только при cross-origin isolation (COOP/COEP)
         const SAB_OK = typeof SharedArrayBuffer === 'function' && window.crossOriginIsolated === true;
@@ -830,6 +901,7 @@ self.onmessage = (e) => {
         const store = {
             get(k) { try { return localStorage.getItem(k); } catch { return null; } },
             set(k, v) { try { localStorage.setItem(k, v); } catch { /* квота или приватный режим */ } },
+            remove(k) { try { localStorage.removeItem(k); } catch { /* localStorage недоступен */ } },
         };
 
         function icon(cls) {
@@ -847,6 +919,11 @@ self.onmessage = (e) => {
         }
 
         let editor = null;
+
+        function updateEditorEmptyState() {
+            const container = $('editor-container');
+            if (container && editor) container.classList.toggle('is-empty', editor.getValue().length === 0);
+        }
 
         // ================= Вывод терминала =================
 
@@ -951,6 +1028,7 @@ self.onmessage = (e) => {
 
             init() {
                 let data = null;
+                let needsMigrationSave = false;
                 try { data = JSON.parse(store.get(KEYS.tabs) || 'null'); } catch { /* некорректный JSON */ }
 
                 const seen = new Set();
@@ -958,8 +1036,11 @@ self.onmessage = (e) => {
                 for (const t of (data && Array.isArray(data.list) ? data.list : [])) {
                     if (!t || !Number.isInteger(t.id) || t.id < 1 || seen.has(t.id)) continue;
                     seen.add(t.id);
+                    const storedCode = typeof t.code === 'string' ? t.code : '';
+                    const code = isLegacyStarterCode(storedCode) ? '' : storedCode;
+                    if (code !== storedCode) needsMigrationSave = true;
                     this.list.push(this.make(t.id, sanitizeName(t.name) || `file${t.id}.py`,
-                        typeof t.code === 'string' ? t.code : '', validPos(t.cursor), validScroll(t.scroll)));
+                        code, validPos(t.cursor), validScroll(t.scroll)));
                 }
 
                 if (this.list.length) {
@@ -968,13 +1049,21 @@ self.onmessage = (e) => {
                     this.nextId = Number.isInteger(data.nextId) && data.nextId > maxId ? data.nextId : maxId + 1;
                 } else {
                     const legacy = store.get(KEYS.legacyCode);
-                    this.list = [this.make(1, 'main.py', legacy !== null ? legacy : DEFAULT_CODE, { line: 0, ch: 0 }, null)];
+                    const legacyIsStarter = isLegacyStarterCode(legacy);
+                    if (legacy !== null) needsMigrationSave = true;
+                    this.list = [this.make(1, 'main.py',
+                        legacy !== null && !legacyIsStarter ? legacy : DEFAULT_CODE,
+                        { line: 0, ch: 0 }, null)];
                     this.activeId = 1;
                     this.nextId = 2;
                 }
 
                 this.show(this.getActive());
                 this.render();
+                if (needsMigrationSave) {
+                    store.remove(KEYS.legacyCode);
+                    this.saveNow();
+                }
             },
 
             make(id, name, code, cursor, scroll) {
@@ -995,6 +1084,7 @@ self.onmessage = (e) => {
 
             show(t) {
                 editor.swapDoc(this.docOf(t));
+                updateEditorEmptyState();
                 if (!t.shown) {
                     t.shown = true;
                     if (t.scroll) editor.scrollTo(t.scroll.left, t.scroll.top);
@@ -1205,7 +1295,7 @@ self.onmessage = (e) => {
         // ================= Python (Web Worker) =================
 
         const Py = {
-            worker: null, url: null, ready: false, running: false, version: '',
+            worker: null, url: null, ready: false, running: false, version: '', pythonVersion: '',
             runTimer: 0, killTimer: 0, initTimer: 0, guardTimer: 0,
             stopReason: null,
             // Данные текущего запуска (снимок на момент нажатия "Запустить")
@@ -1236,7 +1326,8 @@ self.onmessage = (e) => {
         }
 
         function setReadyStatus() {
-            setStatus('ready', Py.version ? `Python готов · Pyodide ${Py.version}` : 'Python готов');
+            const versionLabel = Py.pythonVersion ? `Python ${Py.pythonVersion}` : 'Python готов';
+            setStatus('ready', Py.version ? `${versionLabel} · Pyodide ${Py.version}` : versionLabel);
         }
 
         function updateRunButtons() {
@@ -1356,6 +1447,8 @@ self.onmessage = (e) => {
                     clearTimeout(Py.initTimer);
                     Py.ready = true;
                     Py.version = m.version;
+                    Py.pythonVersion = m.pythonVersion || '';
+                    $('python-version').textContent = Py.pythonVersion ? `Python ${Py.pythonVersion}` : 'Python 3';
                     Overlay.done();
                     if (Py.running && Py.replayOnReady) {
                         Py.replayOnReady = false;
@@ -1789,7 +1882,17 @@ self.onmessage = (e) => {
                 },
             });
 
+            editor.on('change', updateEditorEmptyState);
             Tabs.init();
+            $('examples-select').addEventListener('change', (e) => {
+                const example = EXAMPLES[e.target.value];
+                e.target.value = '';
+                if (!example) return;
+                Tabs.add(example.filename, example.code);
+                updateEditorEmptyState();
+                editor.focus();
+                Out.write(`Открыт пример «${example.label}» во вкладке ${example.filename}. Код можно изменить и запустить.\n`, 'output-info', true);
+            });
             $('tab-add-btn').addEventListener('click', () => Tabs.add());
 
             window.addEventListener('pagehide', saveAll);
@@ -1839,6 +1942,12 @@ self.onmessage = (e) => {
             document.querySelectorAll('button').forEach(attachRipple);
 
             document.addEventListener('keydown', (e) => {
+                if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && editor.hasFocus()) {
+                    e.preventDefault();
+                    Tabs.saveNow();
+                    Out.write('Код и вкладки сохранены в этом браузере.\n', 'output-success', true);
+                    return;
+                }
                 if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !editor.hasFocus()) {
                     const t = e.target;
                     if (t.tagName !== 'INPUT' && t.tagName !== 'TEXTAREA' && !t.isContentEditable) {
