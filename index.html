@@ -800,7 +800,7 @@ async function run(msg) {
         } catch (e) {
             let message = 'Не удалось загрузить дополнительные пакеты: ' + ((e && e.message) || e);
             if (msg.packagesAvailable === false) {
-                message += '\\nРезервный источник содержит ядро Python; для сторонних библиотек требуется доступ к основному каталогу пакетов.';
+                message += '\nРезервный источник содержит ядро Python; для сторонних библиотек требуется доступ к основному каталогу пакетов.';
             }
             postMessage({ type: 'info', text: message });
         }
