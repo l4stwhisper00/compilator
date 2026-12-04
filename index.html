@@ -749,7 +749,10 @@ const hooks = { readLine, waiting: () => waiting };
 async function init(msg) {
     maxOutput = msg.maxOutput || Infinity;
     importScripts(msg.indexURL + 'pyodide.js');
-    pyodide = await loadPyodide({ indexURL: msg.indexURL });
+    pyodide = await loadPyodide({
+        indexURL: msg.indexURL,
+        packageBaseUrl: msg.packageBaseUrl || msg.indexURL,
+    });
 
     pyodide.setStdout(makeWriter('stdout'));
     pyodide.setStderr(makeWriter('stderr'));
@@ -769,7 +772,12 @@ async function init(msg) {
     pyodide.runPython(RUNNER_SRC);
     runner = pyodide.globals.get('_ide_run');
     const pythonVersion = pyodide.runPython('import sys; sys.version.split()[0]');
-    postMessage({ type: 'ready', version: pyodide.version, pythonVersion });
+    postMessage({
+        type: 'ready',
+        version: pyodide.version,
+        pythonVersion,
+        sourceName: msg.sourceName || '',
+    });
 }
 
 async function run(msg) {
@@ -825,7 +833,22 @@ self.onmessage = (e) => {
 
         // ---- Конфигурация ----
         const CONFIG = {
-            PYODIDE_URL: 'https://cdn.jsdelivr.net/pyodide/v314.0.8/full/',
+            PYODIDE_SOURCES: [
+                {
+                    name: 'jsDelivr',
+                    label: 'основной источник',
+                    indexURL: 'https://cdn.jsdelivr.net/pyodide/v314.0.8/full/',
+                    packageBaseUrl: 'https://cdn.jsdelivr.net/pyodide/v314.0.8/full/',
+                    packagesAvailable: true,
+                },
+                {
+                    name: 'unpkg',
+                    label: 'резервный источник',
+                    indexURL: 'https://unpkg.com/pyodide@314.0.8/',
+                    packageBaseUrl: 'https://cdn.jsdelivr.net/pyodide/v314.0.8/full/',
+                    packagesAvailable: false,
+                },
+            ],
             TIMEOUT_MS: 10000,          // лимит на выполнение без ввода
             INTERRUPT_GRACE_MS: 1500,   // ожидание KeyboardInterrupt перед жёстким перезапуском
             REPLAY_GUARD_MS: 2000,      // если программа не остановилась после запроса ввода
@@ -1296,6 +1319,7 @@ self.onmessage = (e) => {
 
         const Py = {
             worker: null, url: null, ready: false, running: false, version: '', pythonVersion: '',
+            sourceIndex: 0, sourceName: '', sourceLabel: '', lastInitError: '',
             runTimer: 0, killTimer: 0, initTimer: 0, guardTimer: 0,
             stopReason: null,
             // Данные текущего запуска (снимок на момент нажатия "Запустить")
@@ -1327,7 +1351,8 @@ self.onmessage = (e) => {
 
         function setReadyStatus() {
             const versionLabel = Py.pythonVersion ? `Python ${Py.pythonVersion}` : 'Python готов';
-            setStatus('ready', Py.version ? `${versionLabel} · Pyodide ${Py.version}` : versionLabel);
+            const fallbackLabel = Py.sourceIndex > 0 ? ' · резервный источник' : '';
+            setStatus('ready', Py.version ? `${versionLabel} · Pyodide ${Py.version}${fallbackLabel}` : versionLabel + fallbackLabel);
         }
 
         function updateRunButtons() {
@@ -1392,8 +1417,10 @@ self.onmessage = (e) => {
             }
         }
 
-        function startWorker({ overlay = false } = {}) {
+        function startWorker({ overlay = false, sourceIndex = 0 } = {}) {
             stopWorker();
+            Py.sourceIndex = Math.max(0, Math.min(sourceIndex, CONFIG.PYODIDE_SOURCES.length - 1));
+            const source = CONFIG.PYODIDE_SOURCES[Py.sourceIndex];
             Py.ready = false;
             updateRunButtons();
             setStatus('loading', overlay ? 'Загрузка Python...' : 'Перезапуск Python...');
@@ -1427,7 +1454,10 @@ self.onmessage = (e) => {
 
             w.postMessage({
                 type: 'init',
-                indexURL: CONFIG.PYODIDE_URL,
+                indexURL: source.indexURL,
+                packageBaseUrl: source.packageBaseUrl,
+                packagesAvailable: source.packagesAvailable,
+                sourceName: source.name,
                 sab: Py.sab,
                 maxOutput: CONFIG.MAX_OUTPUT_CHARS,
             });
@@ -1448,6 +1478,8 @@ self.onmessage = (e) => {
                     Py.ready = true;
                     Py.version = m.version;
                     Py.pythonVersion = m.pythonVersion || '';
+                    Py.sourceName = m.sourceName || '';
+                    Py.sourceLabel = CONFIG.PYODIDE_SOURCES[Py.sourceIndex]?.label || '';
                     $('python-version').textContent = Py.pythonVersion ? `Python ${Py.pythonVersion}` : 'Python 3';
                     Overlay.done();
                     if (Py.running && Py.replayOnReady) {
@@ -1515,8 +1547,26 @@ self.onmessage = (e) => {
             stopWorker();
             Py.ready = false;
             finishRun();
+
+            const nextSource = Py.sourceIndex + 1;
+            if (nextSource < CONFIG.PYODIDE_SOURCES.length) {
+                const next = CONFIG.PYODIDE_SOURCES[nextSource];
+                Py.lastInitError = text;
+                Out.write(
+                    `Основной источник Python недоступен. Пробую резервный источник: ${next.name}...\n`,
+                    'output-info',
+                    true
+                );
+                startWorker({ overlay: true, sourceIndex: nextSource });
+                return;
+            }
+
             setStatus('error', 'Ошибка загрузки');
-            Overlay.fail('Не удалось загрузить Python. Проверьте интернет или VPN. (' + text + ')');
+            Overlay.fail(
+                'Не удалось загрузить Python ни из одного источника. ' +
+                'Проверьте подключение, VPN или блокировку CDN. ' +
+                'Подробности: ' + text
+            );
         }
 
         function onWorkerCrash(text) {
@@ -1937,7 +1987,10 @@ self.onmessage = (e) => {
             $('run-btn').addEventListener('click', runPython);
             $('stop-btn').addEventListener('click', () => interruptRun('user'));
             $('copy-btn').addEventListener('click', copyOutput);
-            $('retry-btn').addEventListener('click', () => startWorker({ overlay: true }));
+            $('retry-btn').addEventListener('click', () => {
+                Py.lastInitError = '';
+                startWorker({ overlay: true, sourceIndex: 0 });
+            });
 
             document.querySelectorAll('button').forEach(attachRipple);
 
