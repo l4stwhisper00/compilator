@@ -798,7 +798,11 @@ async function run(msg) {
                 errorCallback: (t) => postMessage({ type: 'info', text: t }),
             });
         } catch (e) {
-            postMessage({ type: 'info', text: 'Не удалось загрузить пакеты: ' + ((e && e.message) || e) });
+            let message = 'Не удалось загрузить дополнительные пакеты: ' + ((e && e.message) || e);
+            if (msg.packagesAvailable === false) {
+                message += '\\nРезервный источник содержит ядро Python; для сторонних библиотек требуется доступ к основному каталогу пакетов.';
+            }
+            postMessage({ type: 'info', text: message });
         }
     }
 
@@ -1450,7 +1454,11 @@ self.onmessage = (e) => {
                 onWorkerCrash(e.message || 'неизвестная ошибка');
             };
 
-            Py.initTimer = setTimeout(() => { if (!Py.ready) Overlay.slow(); }, CONFIG.INIT_SLOW_MS);
+            Py.initTimer = setTimeout(() => {
+                if (Py.ready || w !== Py.worker) return;
+                const reason = 'тайм-аут загрузки ' + source.name + ' (' + (CONFIG.INIT_SLOW_MS / 1000) + ' сек.)';
+                if (!tryNextPyodideSource(reason)) Overlay.slow();
+            }, CONFIG.INIT_SLOW_MS);
 
             w.postMessage({
                 type: 'init',
@@ -1543,23 +1551,27 @@ self.onmessage = (e) => {
             }
         }
 
+        function tryNextPyodideSource(reason) {
+            const nextSource = Py.sourceIndex + 1;
+            if (nextSource >= CONFIG.PYODIDE_SOURCES.length) return false;
+
+            const next = CONFIG.PYODIDE_SOURCES[nextSource];
+            Py.lastInitError = reason || '';
+            Out.write(
+                `Источник Python не ответил. Автоматически переключаюсь на резервный: ${next.name}...\n`,
+                'output-info',
+                true
+            );
+            startWorker({ overlay: true, sourceIndex: nextSource });
+            return true;
+        }
+
         function onInitFailed(text) {
             stopWorker();
             Py.ready = false;
             finishRun();
 
-            const nextSource = Py.sourceIndex + 1;
-            if (nextSource < CONFIG.PYODIDE_SOURCES.length) {
-                const next = CONFIG.PYODIDE_SOURCES[nextSource];
-                Py.lastInitError = text;
-                Out.write(
-                    `Основной источник Python недоступен. Пробую резервный источник: ${next.name}...\n`,
-                    'output-info',
-                    true
-                );
-                startWorker({ overlay: true, sourceIndex: nextSource });
-                return;
-            }
+            if (tryNextPyodideSource(text)) return;
 
             setStatus('error', 'Ошибка загрузки');
             Overlay.fail(
