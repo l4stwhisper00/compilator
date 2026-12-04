@@ -79,6 +79,8 @@ jobs:
           tar -xzf "$VENDOR_TMP/$PHOSPHOR_TARBALL" --strip-components=1 -C "$VENDOR_TMP/phosphor"
 
           cp -a "$VENDOR_TMP/codemirror/lib/." site/vendor/codemirror/
+          cp -a "$VENDOR_TMP/codemirror/addon" site/vendor/codemirror/
+          cp -a "$VENDOR_TMP/codemirror/mode" site/vendor/codemirror/
           cp -a "$VENDOR_TMP/phosphor/src" site/vendor/phosphor-icons/
 
           for required in pyodide.js pyodide.asm.wasm python_stdlib.zip pyodide-lock.json; do
