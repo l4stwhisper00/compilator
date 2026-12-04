@@ -24,27 +24,23 @@
         })();
     </script>
 
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" crossorigin="anonymous">
+    <!-- Редактор и иконки хранятся на том же домене, внешние CDN для интерфейса не нужны. -->
+    <link rel="stylesheet" href="./vendor/phosphor-icons/src/regular/style.css">
+    <link rel="stylesheet" href="./vendor/phosphor-icons/src/fill/style.css">
 
-    <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/regular/style.css" crossorigin="anonymous">
-    <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/fill/style.css" crossorigin="anonymous">
+    <link rel="stylesheet" href="./vendor/codemirror/codemirror.css">
+    <link rel="stylesheet" href="./vendor/codemirror/addon/hint/show-hint.css">
+    <link rel="stylesheet" href="./vendor/codemirror/addon/dialog/dialog.css">
 
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/codemirror.min.css" crossorigin="anonymous">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/addon/hint/show-hint.min.css" crossorigin="anonymous">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/addon/dialog/dialog.min.css" crossorigin="anonymous">
-
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/codemirror.min.js" crossorigin="anonymous"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/mode/python/python.min.js" crossorigin="anonymous"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/addon/edit/closebrackets.min.js" crossorigin="anonymous"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/addon/edit/matchbrackets.min.js" crossorigin="anonymous"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/addon/hint/show-hint.min.js" crossorigin="anonymous"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/addon/search/searchcursor.min.js" crossorigin="anonymous"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/addon/search/search.min.js" crossorigin="anonymous"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/addon/dialog/dialog.min.js" crossorigin="anonymous"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/addon/comment/comment.min.js" crossorigin="anonymous"></script>
+    <script src="./vendor/codemirror/codemirror.js"></script>
+    <script src="./vendor/codemirror/mode/python/python.js"></script>
+    <script src="./vendor/codemirror/addon/edit/closebrackets.js"></script>
+    <script src="./vendor/codemirror/addon/edit/matchbrackets.js"></script>
+    <script src="./vendor/codemirror/addon/hint/show-hint.js"></script>
+    <script src="./vendor/codemirror/addon/search/searchcursor.js"></script>
+    <script src="./vendor/codemirror/addon/search/search.js"></script>
+    <script src="./vendor/codemirror/addon/dialog/dialog.js"></script>
+    <script src="./vendor/codemirror/addon/comment/comment.js"></script>
 
     <style>
         :root {
@@ -844,6 +840,7 @@ self.onmessage = (e) => {
                     indexURL: new URL('./pyodide/', document.baseURI).href,
                     packageBaseUrl: new URL('./pyodide/', document.baseURI).href,
                     packagesAvailable: true,
+                    timeoutMs: 120000,
                 },
                 {
                     name: 'jsDelivr',
@@ -851,6 +848,7 @@ self.onmessage = (e) => {
                     indexURL: 'https://cdn.jsdelivr.net/pyodide/v314.0.8/full/',
                     packageBaseUrl: 'https://cdn.jsdelivr.net/pyodide/v314.0.8/full/',
                     packagesAvailable: true,
+                    timeoutMs: 60000,
                 },
                 {
                     name: 'unpkg',
@@ -858,12 +856,13 @@ self.onmessage = (e) => {
                     indexURL: 'https://unpkg.com/pyodide@314.0.8/',
                     packageBaseUrl: 'https://unpkg.com/pyodide@314.0.8/',
                     packagesAvailable: false,
+                    timeoutMs: 60000,
                 },
             ],
             TIMEOUT_MS: 10000,          // лимит на выполнение без ввода
             INTERRUPT_GRACE_MS: 1500,   // ожидание KeyboardInterrupt перед жёстким перезапуском
             REPLAY_GUARD_MS: 2000,      // если программа не остановилась после запроса ввода
-            INIT_SLOW_MS: 25000,
+            INIT_SLOW_MS: 120000,
             MAX_OUTPUT_CHARS: 200000,
             MAX_FILE_BYTES: 1024 * 1024,
             STDIN_BYTES: 64 * 1024,
@@ -1463,11 +1462,12 @@ self.onmessage = (e) => {
                 onWorkerCrash(e.message || 'неизвестная ошибка');
             };
 
+            const initTimeoutMs = source.timeoutMs || CONFIG.INIT_SLOW_MS;
             Py.initTimer = setTimeout(() => {
                 if (Py.ready || w !== Py.worker) return;
-                const reason = 'тайм-аут загрузки ' + source.name + ' (' + (CONFIG.INIT_SLOW_MS / 1000) + ' сек.)';
+                const reason = 'тайм-аут загрузки ' + source.name + ' (' + (initTimeoutMs / 1000) + ' сек.)';
                 if (!tryNextPyodideSource(reason)) Overlay.slow();
-            }, CONFIG.INIT_SLOW_MS);
+            }, initTimeoutMs);
 
             w.postMessage({
                 type: 'init',
@@ -1923,14 +1923,14 @@ self.onmessage = (e) => {
 
         // ================= Локальный кеш Python =================
 
-        async function enableRuntimeOfflineCache() {
+        function enableRuntimeOfflineCache() {
             if (!('serviceWorker' in navigator) || location.protocol !== 'https:') return;
-            try {
-                await navigator.serviceWorker.register('./service-worker.js', { scope: './' });
-                await navigator.serviceWorker.ready;
-            } catch (error) {
-                console.warn('Кеш Python недоступен, продолжаю обычную загрузку:', error);
-            }
+
+            // Регистрация кеша выполняется в фоне и никогда не блокирует запуск Python.
+            navigator.serviceWorker.register('./service-worker.js', { scope: './' })
+                .catch((error) => {
+                    console.warn('Кеш Python недоступен, продолжаю обычную загрузку:', error);
+                });
         }
 
         // ================= Инициализация =================
@@ -1938,6 +1938,12 @@ self.onmessage = (e) => {
         function init() {
             Out.el = $('output');
             applyTheme(document.documentElement.getAttribute('data-theme'));
+
+            if (!window.CodeMirror) {
+                Overlay.fail('Не удалось загрузить локальные файлы редактора. Обновите страницу через Ctrl + F5.');
+                setStatus('error', 'Ошибка загрузки редактора');
+                return;
+            }
 
             editor = CodeMirror.fromTextArea($('code-editor'), {
                 mode: MODE,
@@ -2051,8 +2057,9 @@ self.onmessage = (e) => {
             setTimeout(() => editor.refresh(), 100);
             editor.focus();
 
-            // Кешируем уже загруженные файлы Python для повторных и офлайн-запусков.
-            enableRuntimeOfflineCache().finally(() => startWorker({ overlay: true }));
+            // Кеш включается параллельно и не задерживает инициализацию среды.
+            enableRuntimeOfflineCache();
+            startWorker({ overlay: true });
         }
 
         if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

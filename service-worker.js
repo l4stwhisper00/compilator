@@ -2,7 +2,7 @@
    которые реально запросил пользователь. */
 'use strict';
 
-const RUNTIME_CACHE = 'pyodide-runtime-314.0.8';
+const RUNTIME_CACHE = 'pyodide-runtime-314.0.8-v2';
 const RUNTIME_PATH = new URL('./pyodide/', self.registration.scope).pathname;
 
 self.addEventListener('install', (event) => {
