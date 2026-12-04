@@ -83,7 +83,7 @@ jobs:
           cp -a "$VENDOR_TMP/codemirror/mode" site/vendor/codemirror/
           cp -a "$VENDOR_TMP/phosphor/src" site/vendor/phosphor-icons/
 
-          for required in pyodide.js pyodide.asm.wasm python_stdlib.zip pyodide-lock.json; do
+          for required in pyodide.mjs pyodide.asm.mjs pyodide.asm.wasm python_stdlib.zip pyodide-lock.json; do
             if [[ ! -s "site/pyodide/$required" ]]; then
               echo "::error::Missing required Pyodide file: $required"
               exit 1
