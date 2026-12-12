@@ -4,6 +4,10 @@ on:
   push:
     branches:
       - main
+      - 'fix/**'
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
@@ -16,7 +20,20 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Validate editor scripts and controls
+        run: node scripts/validate-editor.mjs
+
   deploy:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment:
@@ -54,13 +71,14 @@ jobs:
           ls -lh "$ARCHIVE"
           tar -xjf "$ARCHIVE" -C "$EXTRACT_DIR"
 
-          RUNTIME_JS="$(find "$EXTRACT_DIR" -type f -name pyodide.js -print -quit)"
-          if [[ -z "$RUNTIME_JS" ]]; then
-            echo "::error::pyodide.js was not found in the official distribution"
+          RUNTIME_MODULE="$(find "$EXTRACT_DIR" -type f -name pyodide.mjs -print -quit)"
+          if [[ -z "$RUNTIME_MODULE" ]]; then
+            echo "::error::pyodide.mjs was not found in the official distribution"
+            find "$EXTRACT_DIR" -maxdepth 3 -type f | head -80
             exit 1
           fi
 
-          RUNTIME_DIR="$(dirname "$RUNTIME_JS")"
+          RUNTIME_DIR="$(dirname "$RUNTIME_MODULE")"
           rsync -a --delete \
             --exclude='*.map' \
             --exclude='*-tests.tar' \

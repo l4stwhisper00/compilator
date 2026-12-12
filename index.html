@@ -324,6 +324,15 @@
             border-radius: 0; cursor: pointer; flex-shrink: 0;
         }
         .tab-add-btn:hover { color: var(--accent); background: var(--bg-surface-hover); border-color: var(--border); }
+        .tab-add-btn { min-width: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 5px; font-size: 19px; position: relative; z-index: 2; }
+        .tab-add-btn .tab-add-label { font-size: 11px; font-weight: 600; }
+        .header-menu-wrap { position: relative; flex: 0 0 auto; }
+        .more-menu-btn { width: 38px; min-width: 38px; height: 36px; display: inline-flex; align-items: center; justify-content: center; font-size: 25px; line-height: 1; padding: 0; }
+        .more-menu { position: absolute; z-index: 50; top: calc(100% + 8px); right: 0; min-width: 220px; padding: 6px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-surface); box-shadow: 0 12px 32px rgba(0,0,0,.28); }
+        .more-menu[hidden] { display: none; }
+        .more-menu button { width: 100%; display: flex; align-items: center; gap: 10px; text-align: left; padding: 10px 12px; background: transparent; color: var(--text-primary); border: 0; border-radius: 7px; }
+        .more-menu button:hover { background: var(--bg-surface-hover); color: var(--accent); }
+        .package-hint { color: var(--text-secondary); font-size: 12px; line-height: 1.5; padding: 2px 12px 8px; }
 
         /* ---- Редактор ---- */
         .editor-container { flex: 1; position: relative; overflow: hidden; }
@@ -559,6 +568,15 @@
             <button type="button" id="clear-btn" title="Очистить консоль"><i class="ph ph-trash" aria-hidden="true"></i> Очистить</button>
             <button type="button" id="run-btn" class="run-btn" title="Запустить (Ctrl+Enter)" disabled><i class="ph-fill ph-play" aria-hidden="true"></i> Запустить</button>
             <button type="button" id="stop-btn" class="stop-btn" title="Остановить" hidden><i class="ph-fill ph-stop" aria-hidden="true"></i> Стоп</button>
+            <div class="header-menu-wrap">
+                <button type="button" class="icon-btn more-menu-btn" id="more-menu-btn" title="Дополнительные функции" aria-label="Дополнительные функции" aria-haspopup="true" aria-expanded="false">⋮</button>
+                <div class="more-menu" id="more-menu" hidden>
+                    <div class="package-hint">Инструменты редактора</div>
+                    <button type="button" id="menu-new-tab"><i class="ph ph-file-plus" aria-hidden="true"></i> Новая вкладка</button>
+                    <button type="button" id="menu-packages"><i class="ph ph-package" aria-hidden="true"></i> Установить библиотеки</button>
+                    <button type="button" id="menu-restart-python"><i class="ph ph-arrows-clockwise" aria-hidden="true"></i> Перезапустить Python</button>
+                </div>
+            </div>
         </div>
     </header>
 
@@ -566,7 +584,7 @@
         <section class="panel" aria-label="Редактор кода">
             <div class="tabs-header">
                 <div class="tabs-scroll" id="tabs-scroll"></div>
-                <button type="button" class="tab-add-btn" id="tab-add-btn" title="Новый файл" aria-label="Новый файл"><i class="ph ph-plus" aria-hidden="true"></i></button>
+                <button type="button" class="tab-add-btn" id="tab-add-btn" title="Новая вкладка" aria-label="Новая вкладка"><span aria-hidden="true">＋</span><span class="tab-add-label">Файл</span></button>
             </div>
             <div class="editor-container" id="editor-container"><textarea id="code-editor" aria-label="Код Python"></textarea></div>
         </section>
@@ -780,6 +798,22 @@ async function init(msg) {
     });
 }
 
+async function installPackages(msg) {
+    const requested = [...new Set((msg.packages || []).map(name => String(name).trim()).filter(Boolean))];
+    const installed = [], failed = [];
+    for (const name of requested) {
+        if (!/^[A-Za-z0-9_.-]+$/.test(name)) { failed.push({name,error:'Недопустимое имя пакета'}); continue; }
+        try {
+            try { await pyodide.loadPackage(name); installed.push(name); continue; } catch (_) {}
+            await pyodide.loadPackage('micropip');
+            pyodide.globals.set('_ide_package_name', name);
+            await pyodide.runPythonAsync('import micropip\nawait micropip.install(_ide_package_name)');
+            installed.push(name);
+        } catch (error) { failed.push({name,error:String((error && error.message)||error).split('\\n')[0]}); }
+    }
+    postMessage({type:'packages_result',installed,failed});
+}
+
 async function run(msg) {
     queue = Array.isArray(msg.inputs) ? msg.inputs.slice() : [];
     waiting = false;
@@ -827,6 +861,8 @@ self.onmessage = (e) => {
         init(msg).catch(err => postMessage({ type: 'init_error', text: String((err && err.message) || err) }));
     } else if (msg.type === 'run') {
         run(msg).catch(err => postMessage({ type: 'run_error', text: String((err && err.message) || err) }));
+    } else if (msg.type === 'install_packages') {
+        installPackages(msg).catch(err => postMessage({type:'packages_result',installed:[],failed:[{name:'installer',error:String((err&&err.message)||err)}]}));
     }
 };
     </script>
@@ -883,6 +919,7 @@ self.onmessage = (e) => {
             note: 'python_ide_note',
             notePinned: 'python_ide_note_pinned',
             noteOpen: 'python_ide_note_open',
+            packages: 'python_ide_packages_v1',
         };
 
         // Редактор открывается пустым. Старый стартовый пример узнаём по подписи,
@@ -1510,6 +1547,12 @@ self.onmessage = (e) => {
                         setReadyStatus();
                     }
                     updateRunButtons();
+                    try {
+                        const savedPackages = JSON.parse(store.get(KEYS.packages) || '[]');
+                        if (Array.isArray(savedPackages) && savedPackages.length) {
+                            Py.worker.postMessage({ type: 'install_packages', packages: savedPackages });
+                        }
+                    } catch (_) { /* Повреждённый список пакетов не должен блокировать редактор. */ }
                     break;
                 case 'init_error':
                     onInitFailed(m.text);
@@ -1523,6 +1566,20 @@ self.onmessage = (e) => {
                 case 'info':
                     Out.write(m.text + '\n', 'output-info', true);
                     break;
+                case 'packages_result': {
+                    const ok = (m.installed || []).map(x => '✓ ' + x);
+                    const bad = (m.failed || []).map(x => '✕ ' + x.name + ': ' + x.error);
+                    Out.write('\n' + [...ok, ...bad].join('\n') + '\n', bad.length ? 'output-error' : 'output-success', true);
+                    setStatus('ready', bad.length ? 'Часть библиотек не установлена' : 'Библиотеки установлены');
+                    try {
+                        const previous = JSON.parse(store.get(KEYS.packages) || '[]');
+                        const merged = new Set(Array.isArray(previous) ? previous : []);
+                        (m.installed || []).forEach(name => merged.add(name));
+                        store.set(KEYS.packages, JSON.stringify([...merged]));
+                    } catch (_) {}
+                    $('menu-packages').disabled = false;
+                    break;
+                }
                 case 'started':
                     if (Py.running) startRunTimer();
                     break;
@@ -1987,6 +2044,23 @@ self.onmessage = (e) => {
                 Out.write(`Открыт пример «${example.label}» во вкладке ${example.filename}. Код можно изменить и запустить.\n`, 'output-info', true);
             });
             $('tab-add-btn').addEventListener('click', () => Tabs.add());
+            const menu = $('more-menu'), menuButton = $('more-menu-btn');
+            const closeMenu = () => { menu.hidden = true; menuButton.setAttribute('aria-expanded', 'false'); };
+            menuButton.addEventListener('click', () => { menu.hidden = !menu.hidden; menuButton.setAttribute('aria-expanded', String(!menu.hidden)); });
+            document.addEventListener('click', event => { if (!event.target.closest('.header-menu-wrap')) closeMenu(); });
+            $('menu-new-tab').addEventListener('click', () => { closeMenu(); Tabs.add(); editor.focus(); });
+            $('menu-packages').addEventListener('click', () => {
+                closeMenu();
+                if (!Py.ready || !Py.worker) { Out.write('Дождитесь загрузки Python перед установкой библиотек.\\n', 'output-info', true); return; }
+                const value = window.prompt('Названия библиотек через запятую. Например: numpy, pandas, matplotlib, scipy, sympy, requests, beautifulsoup4', 'numpy, pandas, matplotlib');
+                if (!value) return;
+                const packages = value.split(',').map(x => x.trim()).filter(Boolean);
+                $('menu-packages').disabled = true;
+                setStatus('loading', 'Установка библиотек...');
+                Out.write('Устанавливаю: ' + packages.join(', ') + '...\\n', 'output-info', true);
+                Py.worker.postMessage({type:'install_packages',packages});
+            });
+            $('menu-restart-python').addEventListener('click', () => { closeMenu(); if (Py.running) interruptRun('user'); startWorker({overlay:true,sourceIndex:0}); });
 
             window.addEventListener('pagehide', saveAll);
             document.addEventListener('visibilitychange', () => { if (document.hidden) saveAll(); });
