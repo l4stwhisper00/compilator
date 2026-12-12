@@ -261,6 +261,45 @@
         }
         .panel-header-left { display: flex; align-items: center; gap: 8px; }
 
+        /* Неброская визуальная обратная связь без тяжёлых эффектов */
+        .panel { transition: border-color .18s ease, box-shadow .18s ease; }
+        .panel:focus-within {
+            border-color: var(--accent-glow);
+            box-shadow: 0 8px 28px rgba(0,0,0,.22), 0 0 0 1px var(--accent-glow);
+        }
+        .panel-header {
+            background: linear-gradient(110deg, var(--bg-surface), color-mix(in srgb, var(--bg-surface) 82%, var(--accent)));
+        }
+        .editor-tab.active {
+            box-shadow: inset 0 -2px 0 var(--accent);
+        }
+        .tab-add-btn:focus-visible, .more-menu-btn:focus-visible {
+            outline: 2px solid var(--accent);
+            outline-offset: -3px;
+        }
+        .more-menu {
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            transform-origin: top right;
+            animation: menuAppear .14s ease-out;
+        }
+        @keyframes menuAppear {
+            from { opacity: 0; transform: translateY(-4px) scale(.98); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        .more-menu button { min-height: 40px; }
+        .CodeMirror-focused .CodeMirror-cursor { border-left-width: 2px !important; }
+        @media (max-width: 600px) {
+            .tabs-header, .editor-tab { height: 44px; }
+            .tab-add-btn { min-width: 42px; padding-inline: 10px; }
+            .more-menu { min-width: min(240px, calc(100vw - 24px)); }
+            .panel { border-radius: 10px; }
+            .panel-header { padding-inline: 12px; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .panel, .more-menu { transition: none; animation: none; }
+        }
+
         /* ---- Вкладки ---- */
         .tabs-header {
             display: flex; justify-content: flex-start; align-items: stretch;
@@ -809,7 +848,7 @@ async function installPackages(msg) {
             pyodide.globals.set('_ide_package_name', name);
             await pyodide.runPythonAsync('import micropip\nawait micropip.install(_ide_package_name)');
             installed.push(name);
-        } catch (error) { failed.push({name,error:String((error && error.message)||error).split('\\n')[0]}); }
+        } catch (error) { failed.push({name,error:String((error && error.message)||error).split('\n')[0]}); }
     }
     postMessage({type:'packages_result',installed,failed});
 }
@@ -2051,13 +2090,13 @@ self.onmessage = (e) => {
             $('menu-new-tab').addEventListener('click', () => { closeMenu(); Tabs.add(); editor.focus(); });
             $('menu-packages').addEventListener('click', () => {
                 closeMenu();
-                if (!Py.ready || !Py.worker) { Out.write('Дождитесь загрузки Python перед установкой библиотек.\\n', 'output-info', true); return; }
+                if (!Py.ready || !Py.worker) { Out.write('Дождитесь загрузки Python перед установкой библиотек.\n', 'output-info', true); return; }
                 const value = window.prompt('Названия библиотек через запятую. Например: numpy, pandas, matplotlib, scipy, sympy, requests, beautifulsoup4', 'numpy, pandas, matplotlib');
                 if (!value) return;
                 const packages = value.split(',').map(x => x.trim()).filter(Boolean);
                 $('menu-packages').disabled = true;
                 setStatus('loading', 'Установка библиотек...');
-                Out.write('Устанавливаю: ' + packages.join(', ') + '...\\n', 'output-info', true);
+                Out.write('Устанавливаю: ' + packages.join(', ') + '...\n', 'output-info', true);
                 Py.worker.postMessage({type:'install_packages',packages});
             });
             $('menu-restart-python').addEventListener('click', () => { closeMenu(); if (Py.running) interruptRun('user'); startWorker({overlay:true,sourceIndex:0}); });
