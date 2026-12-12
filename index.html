@@ -807,7 +807,7 @@ async function installPackages(msg) {
             try { await pyodide.loadPackage(name); installed.push(name); continue; } catch (_) {}
             await pyodide.loadPackage('micropip');
             pyodide.globals.set('_ide_package_name', name);
-            await pyodide.runPythonAsync('import micropip\\nawait micropip.install(_ide_package_name)');
+            await pyodide.runPythonAsync('import micropip\nawait micropip.install(_ide_package_name)');
             installed.push(name);
         } catch (error) { failed.push({name,error:String((error && error.message)||error).split('\\n')[0]}); }
     }
@@ -919,6 +919,7 @@ self.onmessage = (e) => {
             note: 'python_ide_note',
             notePinned: 'python_ide_note_pinned',
             noteOpen: 'python_ide_note_open',
+            packages: 'python_ide_packages_v1',
         };
 
         // Редактор открывается пустым. Старый стартовый пример узнаём по подписи,
@@ -1546,6 +1547,12 @@ self.onmessage = (e) => {
                         setReadyStatus();
                     }
                     updateRunButtons();
+                    try {
+                        const savedPackages = JSON.parse(store.get(KEYS.packages) || '[]');
+                        if (Array.isArray(savedPackages) && savedPackages.length) {
+                            Py.worker.postMessage({ type: 'install_packages', packages: savedPackages });
+                        }
+                    } catch (_) { /* Повреждённый список пакетов не должен блокировать редактор. */ }
                     break;
                 case 'init_error':
                     onInitFailed(m.text);
@@ -1564,6 +1571,12 @@ self.onmessage = (e) => {
                     const bad = (m.failed || []).map(x => '✕ ' + x.name + ': ' + x.error);
                     Out.write('\n' + [...ok, ...bad].join('\n') + '\n', bad.length ? 'output-error' : 'output-success', true);
                     setStatus('ready', bad.length ? 'Часть библиотек не установлена' : 'Библиотеки установлены');
+                    try {
+                        const previous = JSON.parse(store.get(KEYS.packages) || '[]');
+                        const merged = new Set(Array.isArray(previous) ? previous : []);
+                        (m.installed || []).forEach(name => merged.add(name));
+                        store.set(KEYS.packages, JSON.stringify([...merged]));
+                    } catch (_) {}
                     $('menu-packages').disabled = false;
                     break;
                 }
