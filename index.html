@@ -1360,17 +1360,20 @@ self.onmessage = (e) => {
                     name.title = t.name + ' — двойной клик для переименования';
                     name.spellcheck = false;
 
-                    const fileMark = document.createElement('span');\n                    fileMark.className = 'tab-file-mark';\n                    fileMark.textContent = 'PY';\n                    fileMark.setAttribute('aria-hidden', 'true');\n                    tab.append(fileMark, name);
+                    const fileMark = document.createElement('span');
+                    fileMark.className = 'tab-file-mark';
+                    fileMark.textContent = 'PY';
+                    fileMark.setAttribute('aria-hidden', 'true');
+                    tab.append(fileMark, name);
 
-                    if (showClose) {
-                        const close = document.createElement('button');
-                        close.type = 'button';
-                        close.className = 'tab-close';
-                        close.setAttribute('aria-label', 'Закрыть вкладку ' + t.name);
-                        close.textContent = '×';\n                        close.title = 'Закрыть вкладку';
-                        close.addEventListener('click', (e) => { e.stopPropagation(); this.close(t.id); });
-                        tab.appendChild(close);
-                    }
+                    const close = document.createElement('button');
+                    close.type = 'button';
+                    close.className = 'tab-close';
+                    close.setAttribute('aria-label', 'Закрыть вкладку ' + t.name);
+                    close.textContent = '×';
+                    close.title = 'Закрыть вкладку';
+                    close.addEventListener('click', (e) => { e.stopPropagation(); this.close(t.id); });
+                    tab.appendChild(close);
 
                     tab.addEventListener('click', () => this.activate(t.id));
 
