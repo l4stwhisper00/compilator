@@ -373,6 +373,64 @@
         .more-menu button:hover { background: var(--bg-surface-hover); color: var(--accent); }
         .package-hint { color: var(--text-secondary); font-size: 12px; line-height: 1.5; padding: 2px 12px 8px; }
 
+        /* Вкладки и инструменты: понятные действия, видимые даже без icon-font */
+        .tabs-header { gap: 0; background: var(--bg-body); }
+        .tabs-scroll { align-items: stretch; gap: 5px; padding: 5px 7px 0; }
+        .editor-tab {
+            height: 36px; align-self: flex-end; gap: 8px;
+            padding: 0 9px 0 11px; border: 1px solid transparent;
+            border-bottom: 0; border-radius: 7px 7px 0 0;
+            background: transparent; font-size: 12px;
+        }
+        .editor-tab:hover { background: var(--bg-surface-hover); }
+        .editor-tab.active {
+            background: var(--console-bg); color: var(--text-primary);
+            border-color: var(--border); border-top: 2px solid var(--accent);
+            box-shadow: none;
+        }
+        .tab-file-mark {
+            display: inline-flex; align-items: center; justify-content: center;
+            width: 20px; height: 18px; border-radius: 4px;
+            color: var(--accent); background: var(--accent-glow);
+            font: 700 9px/1 'Inter', sans-serif; letter-spacing: .3px;
+        }
+        .tab-name { max-width: 180px; }
+        .tab-close {
+            opacity: .72; width: 22px; height: 22px; margin-left: 2px;
+            font: 500 19px/1 'Inter', sans-serif; color: var(--text-secondary);
+            border: 0; border-radius: 5px;
+        }
+        .tab-close:hover { opacity: 1; background: var(--error); color: #fff; }
+        .editor-tab:hover .tab-close, .editor-tab.active .tab-close { opacity: 1; }
+        .tab-add-btn {
+            height: 42px; min-width: 76px; gap: 7px;
+            border-left: 1px solid var(--border); font-size: 17px;
+        }
+        .header-menu-wrap { margin-left: 2px; }
+        .more-menu-btn {
+            width: auto; min-width: 116px; padding: 0 11px;
+            gap: 7px; border-radius: 8px; font-size: 12px;
+            font-weight: 600; white-space: nowrap;
+        }
+        .tools-glyph { font-size: 17px; line-height: 1; }
+        .tools-label { font-size: 12px; }
+        .more-menu { min-width: 258px; }
+        .more-menu button { min-height: 54px; gap: 11px; }
+        .menu-action-icon {
+            display: inline-flex; align-items: center; justify-content: center;
+            width: 30px; height: 30px; flex: 0 0 30px;
+            border-radius: 7px; background: var(--bg-surface-hover);
+            color: var(--accent); font-size: 19px;
+        }
+        .more-menu button strong { display: block; font-size: 12px; font-weight: 600; }
+        .more-menu button small { display: block; margin-top: 3px; color: var(--text-secondary); font-size: 10px; font-weight: 400; }
+        @media (max-width: 600px) {
+            .tabs-scroll { padding-inline: 5px; }
+            .editor-tab { padding-inline: 8px; }
+            .more-menu-btn { min-width: 42px; width: 42px; padding: 0; }
+            .tools-label { display: none; }
+        }
+
         /* ---- Редактор ---- */
         .editor-container { flex: 1; position: relative; overflow: hidden; }
         .editor-container.is-empty::before {
@@ -608,12 +666,12 @@
             <button type="button" id="run-btn" class="run-btn" title="Запустить (Ctrl+Enter)" disabled><i class="ph-fill ph-play" aria-hidden="true"></i> Запустить</button>
             <button type="button" id="stop-btn" class="stop-btn" title="Остановить" hidden><i class="ph-fill ph-stop" aria-hidden="true"></i> Стоп</button>
             <div class="header-menu-wrap">
-                <button type="button" class="icon-btn more-menu-btn" id="more-menu-btn" title="Дополнительные функции" aria-label="Дополнительные функции" aria-haspopup="true" aria-expanded="false">⋮</button>
+                <button type="button" class="icon-btn more-menu-btn" id="more-menu-btn" title="Инструменты редактора" aria-label="Открыть инструменты редактора" aria-haspopup="true" aria-expanded="false"><span class="tools-glyph" aria-hidden="true">⚙</span><span class="tools-label">Инструменты</span></button>
                 <div class="more-menu" id="more-menu" hidden>
-                    <div class="package-hint">Инструменты редактора</div>
-                    <button type="button" id="menu-new-tab"><i class="ph ph-file-plus" aria-hidden="true"></i> Новая вкладка</button>
-                    <button type="button" id="menu-packages"><i class="ph ph-package" aria-hidden="true"></i> Установить библиотеки</button>
-                    <button type="button" id="menu-restart-python"><i class="ph ph-arrows-clockwise" aria-hidden="true"></i> Перезапустить Python</button>
+                    <div class="package-hint">Действия редактора</div>
+                    <button type="button" id="menu-new-tab"><span class="menu-action-icon" aria-hidden="true">＋</span><span><strong>Новая вкладка</strong><small>Создать отдельный файл Python</small></span></button>
+                    <button type="button" id="menu-packages"><span class="menu-action-icon" aria-hidden="true">▦</span><span><strong>Установить библиотеки</strong><small>Добавить пакеты в среду Python</small></span></button>
+                    <button type="button" id="menu-restart-python"><span class="menu-action-icon" aria-hidden="true">↻</span><span><strong>Перезапустить Python</strong><small>Перезагрузить среду выполнения</small></span></button>
                 </div>
             </div>
         </div>
@@ -1254,19 +1312,25 @@ self.onmessage = (e) => {
             },
 
             close(id) {
-                if (this.list.length <= 1) return;
                 const idx = this.list.findIndex(t => t.id === id);
                 if (idx === -1) return;
                 const t = this.list[idx];
                 const code = t.doc ? t.doc.getValue() : t.code;
                 if (code.trim() && !confirm(`Закрыть «${t.name}»? Код из этой вкладки будет удалён.`)) return;
 
+                const wasActive = this.activeId === id;
                 this.list.splice(idx, 1);
-                if (this.activeId === id) {
-                    const next = this.list[Math.min(idx, this.list.length - 1)];
-                    this.activeId = next.id;
-                    this.show(next);
+
+                // В редакторе всегда остаётся одна пустая вкладка, чтобы можно было продолжить работу.
+                if (!this.list.length) {
+                    const newId = this.nextId++;
+                    this.list.push(this.make(newId, `file${newId}.py`, '', { line: 0, ch: 0 }, null));
+                    this.activeId = newId;
+                } else if (wasActive) {
+                    this.activeId = this.list[Math.min(idx, this.list.length - 1)].id;
                 }
+
+                if (wasActive || !this.get(this.activeId)) this.show(this.getActive());
                 this.render();
                 this.saveNow();
             },
@@ -1296,14 +1360,14 @@ self.onmessage = (e) => {
                     name.title = t.name + ' — двойной клик для переименования';
                     name.spellcheck = false;
 
-                    tab.append(icon('ph ph-file-py'), name);
+                    const fileMark = document.createElement('span');\n                    fileMark.className = 'tab-file-mark';\n                    fileMark.textContent = 'PY';\n                    fileMark.setAttribute('aria-hidden', 'true');\n                    tab.append(fileMark, name);
 
                     if (showClose) {
                         const close = document.createElement('button');
                         close.type = 'button';
                         close.className = 'tab-close';
                         close.setAttribute('aria-label', 'Закрыть вкладку ' + t.name);
-                        close.appendChild(icon('ph ph-x'));
+                        close.textContent = '×';\n                        close.title = 'Закрыть вкладку';
                         close.addEventListener('click', (e) => { e.stopPropagation(); this.close(t.id); });
                         tab.appendChild(close);
                     }
