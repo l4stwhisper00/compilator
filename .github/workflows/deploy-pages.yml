@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - 'fix/**'
   pull_request:
     branches:
       - main
@@ -32,7 +33,7 @@ jobs:
         run: node scripts/validate-editor.mjs
 
   deploy:
-    if: github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment:
