@@ -1511,6 +1511,7 @@ self.onmessage = (e) => {
 
         function startWorker({ overlay = false, sourceIndex = 0 } = {}) {
             stopWorker();
+            $('menu-packages').disabled = false;
             Py.sourceIndex = Math.max(0, Math.min(sourceIndex, CONFIG.PYODIDE_SOURCES.length - 1));
             const source = CONFIG.PYODIDE_SOURCES[Py.sourceIndex];
             Py.ready = false;
@@ -2091,6 +2092,7 @@ self.onmessage = (e) => {
             $('menu-packages').addEventListener('click', () => {
                 closeMenu();
                 if (!Py.ready || !Py.worker) { Out.write('Дождитесь загрузки Python перед установкой библиотек.\n', 'output-info', true); return; }
+                if (Py.running) { Out.write('Сначала остановите выполнение программы, затем устанавливайте библиотеки.\n', 'output-info', true); return; }
                 const value = window.prompt('Названия библиотек через запятую. Например: numpy, pandas, matplotlib, scipy, sympy, requests, beautifulsoup4', 'numpy, pandas, matplotlib');
                 if (!value) return;
                 const packages = value.split(',').map(x => x.trim()).filter(Boolean);
